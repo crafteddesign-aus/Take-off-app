@@ -1,0 +1,7 @@
+run = "python replit-server.py"
+entrypoint = "index.html"
+
+[[ports]]
+localPort = 3000
+externalPort = 80
+

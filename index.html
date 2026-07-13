@@ -1,0 +1,1026 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Flooring Takeoff Prototype</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --background: #f5f6f4;
+      --panel: #ffffff;
+      --ink: #272724;
+      --muted: #6b6a64;
+      --line: #d8d6ce;
+      --primary: #c46b2b;
+      --primary-soft: #f3dfd1;
+      --accent: #3f6f73;
+      --danger: #aa3f36;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Inter, Segoe UI, Arial, sans-serif; color: var(--ink); background: var(--background); font-size: 14px; }
+    button, input, select { font: inherit; }
+    button { border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 7px 10px; cursor: pointer; }
+    button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    button.ghost { background: transparent; }
+    button.active { background: var(--primary-soft); border-color: var(--primary); }
+    input, select { width: 100%; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 7px; }
+    label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+    label span, .muted { color: var(--muted); }
+    .topbar, .row, .pagebar, .actions, .metrics, .field-grid, .new-flow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .topbar { justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 4; }
+    .project-title { font-weight: 600; min-width: 220px; }
+    .layout { display: grid; grid-template-columns: 48px minmax(0, 1fr) minmax(250px, 300px); gap: 8px; padding: 8px; height: calc(100vh - 58px); min-height: 0; }
+    body.panel-collapsed .layout { grid-template-columns: 54px minmax(0, 1fr) 44px; }
+    .toolrail, .workspace, .sidepanel, .collapsed-tab { background: var(--panel); border: 1px solid var(--line); }
+    .toolrail { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 5px; }
+    .toolbtn { width: 32px; height: 32px; padding: 0; }
+    .workspace { min-width: 0; min-height: 0; height: 100%; overflow: hidden; padding: 8px; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 8px; }
+    .pagebar { justify-content: space-between; }
+    .scale-flow, .new-card, .room-card, .total-card, .project-card, .editor-card { border: 1px solid var(--line); background: #fbfbfa; padding: 9px; }
+    .scale-flow { justify-content: space-between; }
+    .canvas { position: relative; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; touch-action: none; border: 1px solid var(--line); background: linear-gradient(90deg, #e3e1da 1px, transparent 1px), linear-gradient(#e3e1da 1px, transparent 1px), #eeefec; background-size: 30px 30px; }
+    body.pan-mode .canvas, body.pan-mode .canvas * { cursor: grab !important; }
+    body.pan-mode .canvas.panning, body.pan-mode .canvas.panning * { cursor: grabbing !important; user-select: none; }
+    body.pencil-mode .plan, body.pencil-mode .plan * { cursor: crosshair !important; }
+    .canvas-stage { position: relative; min-width: 100%; min-height: 100%; }
+    .plan { position: absolute; top: 14px; left: 18px; background: #fff; border: 1px solid #8b8981; transform-origin: top left; }
+    .uploaded-preview { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: none; }
+    .wall { position: absolute; border: 2px solid #5f5d56; }
+    .room-a { left: 8%; top: 10%; width: 33%; height: 30%; }
+    .room-b { left: 41%; top: 10%; width: 47%; height: 30%; }
+    .room-c { left: 8%; top: 40%; width: 80%; height: 44%; }
+    .room-label, .chip { position: absolute; padding: 3px 6px; border: 1px solid var(--line); background: rgba(255,255,255,.88); color: var(--muted); font-size: 12px; }
+    .chip { left: 12px; bottom: 12px; color: var(--ink); background: #fff; }
+    svg.plan-overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .area { cursor: pointer; }
+    .area { stroke-width: .42; vector-effect: non-scaling-stroke; }
+    .area.selected { stroke-width: .65; }
+    .draft-line { fill: rgba(196,107,43,.08); stroke: var(--primary); stroke-width: .55; stroke-dasharray: 1.2 1.2; }
+    .point { cursor: grab; fill: rgba(196,107,43,.72); stroke: rgba(255,255,255,.9); stroke-width: .45; }
+    .point.selected { fill: var(--primary); stroke-width: .7; }
+    .sidepanel { overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 9px; }
+    body.panel-collapsed .sidepanel { display: none; }
+    .collapsed-tab { display: none; align-items: flex-start; justify-content: center; padding-top: 10px; }
+    body.panel-collapsed .collapsed-tab { display: flex; }
+    h3 { margin: 0; font-size: 15px; }
+    .section-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .field-grid { align-items: end; }
+    .field-grid label, .new-flow label { flex: 1 1 135px; }
+    .metrics { align-items: stretch; }
+    .metric { flex: 1 1 95px; border: 1px solid var(--line); background: #fff; padding: 7px; }
+    .metric span { display: block; color: var(--muted); font-size: 12px; }
+    .metric strong { display: block; margin-top: 2px; font-weight: 600; white-space: nowrap; }
+    .point-list, .room-list, .total-list, .project-list { display: grid; gap: 7px; }
+    .point-row { display: flex; justify-content: space-between; align-items: center; width: 100%; }
+    .point-advanced { display: none; color: var(--muted); }
+    body.advanced .point-advanced { display: inline; }
+    .room-list { border-top: 1px solid var(--line); }
+    .room-item { position: relative; border-bottom: 1px solid #eceae4; border-left: 2px solid transparent; background: transparent; }
+    .room-item.selected { border-left-color: var(--primary); background: rgba(243,223,209,.45); }
+    .room-main { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 6px; row-gap: 2px; padding: 7px 30px 7px 5px; cursor: pointer; outline: none; }
+    .room-main:focus-visible { box-shadow: inset 0 0 0 2px var(--primary); }
+    .room-dot { grid-row: 1 / 3; align-self: start; width: 6px; height: 6px; margin-top: 5px; border-radius: 50%; background: #aaa79f; }
+    .room-item.selected .room-dot { background: var(--primary); }
+    .room-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .room-final { white-space: nowrap; font-weight: 600; }
+    .room-category { grid-column: 2 / 4; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .room-more { position: static; }
+    .room-more summary { position: absolute; right: 4px; top: 24px; width: 24px; height: 22px; display: grid; place-items: center; cursor: pointer; color: var(--muted); }
+    .room-more summary:hover { color: var(--ink); background: #f1f0eb; }
+    .room-detail-panel { margin: 0 7px 8px 21px; padding: 7px 0 0; border-top: 1px solid var(--line); display: grid; gap: 5px; font-size: 12px; }
+    .room-detail-actions { display: flex; gap: 5px; flex-wrap: wrap; padding-top: 3px; }
+    .room-detail-actions button { padding: 5px 7px; font-size: 12px; }
+    .row { justify-content: space-between; }
+    .row strong { font-weight: 600; }
+    .danger { color: var(--danger); }
+    .hidden { display: none !important; }
+    details { position: relative; }
+    summary { list-style: none; }
+    .menu-panel { position: absolute; right: 0; z-index: 5; min-width: 160px; padding: 6px; border: 1px solid var(--line); background: var(--panel); box-shadow: 0 6px 18px rgba(0,0,0,.12); }
+    .menu-panel button { width: 100%; text-align: left; }
+    .toast { min-height: 18px; color: var(--accent); font-weight: 600; }
+    .empty-state { border: 1px dashed var(--line); padding: 14px 10px; color: var(--muted); text-align: center; }
+    @media (max-width: 920px) {
+      .layout, body.panel-collapsed .layout { grid-template-columns: 46px minmax(0, 1fr); height: auto; min-height: calc(100vh - 58px); }
+      .sidepanel, .collapsed-tab { grid-column: 1 / -1; }
+      .workspace { grid-template-rows: auto auto 500px; }
+      .room-main { grid-template-columns: 10px minmax(0, 1fr) auto; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="project-title">Flooring Takeoff</div>
+    <div class="actions">
+      <button id="saveProject" class="primary">Save Project</button>
+      <button id="newBlank">New Blank Takeoff</button>
+      <button id="clearAreas" class="danger">Clear Current Project</button>
+      <button id="loadDemo">Load Demo Project</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="toolrail" aria-label="Tools">
+      <button class="toolbtn" id="selectTool" title="Select">S</button>
+      <button class="toolbtn" id="panTool" title="Pan">P</button>
+      <button class="toolbtn" id="scaleTool" title="Set scale">R</button>
+      <button class="toolbtn" id="editTool" title="Edit shape">E</button>
+      <button class="toolbtn" id="newTool" title="New area">+</button>
+      <button class="toolbtn" id="pencilTool" title="Pencil trace">&#9998;</button>
+    </nav>
+
+    <main class="workspace">
+      <div class="pagebar">
+        <div class="actions">
+          <label>
+            <span>Upload PDF or image</span>
+            <input id="fileInput" type="file" accept="application/pdf,image/*">
+          </label>
+          <button id="prevPage">Previous</button>
+          <span id="pageText" class="muted">Page 1 of 3</span>
+          <button id="nextPage">Next</button>
+        </div>
+        <div class="actions">
+          <button id="zoomOut">-</button>
+          <span id="zoomText" class="muted">100%</span>
+          <button id="zoomIn">+</button>
+          <button id="zoomFit">Fit</button>
+        </div>
+      </div>
+
+      <section class="scale-flow">
+        <div>
+          <strong id="scaleStatus">Scale not set</strong><br>
+          <span class="muted">Select two calibration points on the plan, enter known measurement, then lock scale for this page.</span>
+        </div>
+        <label>Known measurement mm
+          <input id="knownMm" type="number" min="1" value="4000">
+        </label>
+        <button id="pickScale">Pick Scale Points</button>
+        <button id="lockScale" class="primary">Lock Scale</button>
+      </section>
+
+      <section id="canvas" class="canvas">
+        <div id="canvasStage" class="canvas-stage">
+          <div class="plan" id="plan">
+          <object id="uploadedPreview" class="uploaded-preview"></object>
+          <div id="samplePlan" class="hidden">
+            <div class="wall room-a"></div>
+            <div class="wall room-b"></div>
+            <div class="wall room-c"></div>
+          </div>
+          <svg id="svg" class="plan-overlay" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <rect id="hitArea" x="0" y="0" width="100" height="100" fill="transparent"></rect>
+            <g id="scaleLayer"></g>
+            <g id="areasLayer"></g>
+            <g id="draftLayer"></g>
+            <g id="pointsLayer"></g>
+          </svg>
+            <div id="statusChip" class="chip">Upload a plan, set scale, then draw an area.</div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <aside class="sidepanel">
+      <div class="section-head">
+        <h3>Takeoff Panel</h3>
+        <button id="collapsePanel">Collapse</button>
+      </div>
+
+      <section class="new-card">
+        <div class="section-head">
+          <h3>Areas</h3>
+          <div class="actions">
+            <button id="newArea" class="primary">Start Corner Tool</button>
+            <button id="pencilToggle">Start Pencil</button>
+          </div>
+        </div>
+        <div id="newFields" class="hidden">
+          <div class="muted">Click each corner, then click the first point again or press Finish Area.</div>
+          <div class="new-flow">
+            <label>Room name
+              <input id="newRoomName" placeholder="e.g. Kitchen">
+            </label>
+            <label>Flooring category
+              <select id="newProduct"></select>
+            </label>
+            <label id="newCustomWrap">Product name
+              <input id="newCustomProduct" placeholder="e.g. Coastal Oak 6 mm">
+            </label>
+            <label>Waste %
+              <input id="newWaste" type="number" min="0" max="50" value="7">
+            </label>
+            <button id="finishArea">Finish Area</button>
+            <button id="saveNewRoom" class="primary" disabled>Save Area</button>
+          </div>
+        </div>
+      </section>
+
+      <div id="emptyTakeoff" class="empty-state">No areas measured yet.</div>
+
+      <section id="editorCard" class="editor-card hidden">
+        <div class="section-head">
+          <h3>Selected Room</h3>
+        </div>
+        <div class="field-grid">
+          <label>Room name
+            <input id="roomName">
+          </label>
+        </div>
+        <div class="metrics">
+          <div class="metric"><span>Measured area</span><strong id="measuredValue">0.00 m2</strong></div>
+          <div class="metric"><span>Final area</span><strong id="finalValue">0.00 m2</strong></div>
+        </div>
+        <div class="actions">
+          <button id="editShape">Edit Shape</button>
+          <button id="saveChanges" class="primary">Save Changes</button>
+          <button id="cancelChanges">Cancel</button>
+        </div>
+      </section>
+
+      <section id="roomsSection" class="hidden">
+        <div class="section-head"><h3>Rooms</h3><span id="roomCount" class="muted">0</span></div>
+        <div id="roomList" class="room-list"></div>
+      </section>
+
+      <section id="totalsSection" class="hidden">
+        <div class="section-head"><h3>Totals</h3></div>
+        <div id="totalList" class="total-list"></div>
+      </section>
+
+      <div id="projectStatus" class="muted">Unsaved blank takeoff</div>
+    </aside>
+
+    <div class="collapsed-tab">
+      <button id="expandPanel">Expand</button>
+    </div>
+  </div>
+
+  <script>
+    const PRODUCTS = ["Carpet", "Vinyl Plank", "Sheet Vinyl", "Timber", "Hybrid", "Tile", "Custom Product"];
+    const state = {
+      page: 1,
+      pages: 3,
+      zoom: 100,
+      mode: "select",
+      scalePicking: false,
+      scalePoints: [],
+      mmPerUnit: 1,
+      calibrationWidth: 0,
+      calibrationHeight: 0,
+      scaleLocked: false,
+      selectedRoomId: "",
+      selectedPoint: 0,
+      draft: [],
+      draftClosed: false,
+      cornerContinuous: false,
+      pencilDrawing: false,
+      editingShape: false,
+      drag: null,
+      panDrag: null,
+      savedSnapshot: null,
+      projects: [],
+      planSource: "none",
+      rooms: []
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function fillProducts(select) {
+      select.innerHTML = PRODUCTS.map((product) => `<option>${product}</option>`).join("");
+    }
+
+    fillProducts($("newProduct"));
+    $("newProduct").value = "Carpet";
+
+    function productLabel(room) {
+      return room.customProduct ? `${room.product} - ${room.customProduct}` : room.product;
+    }
+
+    function polygonArea(points) {
+      if (points.length < 3) return 0;
+      let sum = 0;
+      points.forEach((point, index) => {
+        const next = points[(index + 1) % points.length];
+        sum += point.x * next.y - next.x * point.y;
+      });
+      return Math.abs(sum) / 2;
+    }
+
+    function roomQuantities(room) {
+      if (!state.scaleLocked) return { measured: 0, wasteArea: 0, final: 0 };
+      const plan = $("plan");
+      const calibrationWidth = state.calibrationWidth || plan.offsetWidth;
+      const calibrationHeight = state.calibrationHeight || plan.offsetHeight;
+      const pixelArea = polygonArea(room.points) * calibrationWidth * calibrationHeight / 10000;
+      const measured = pixelArea * state.mmPerUnit * state.mmPerUnit / 1000000;
+      const wasteArea = measured * Number(room.waste || 0) / 100;
+      return { measured, wasteArea, final: measured + wasteArea };
+    }
+
+    function selectedRoom() {
+      return state.rooms.find((room) => room.id === state.selectedRoomId);
+    }
+
+    function svgPoint(event) {
+      const rect = $("svg").getBoundingClientRect();
+      return {
+        x: Math.min(98, Math.max(2, ((event.clientX - rect.left) / rect.width) * 100)),
+        y: Math.min(98, Math.max(2, ((event.clientY - rect.top) / rect.height) * 100))
+      };
+    }
+
+    function setMode(mode) {
+      state.mode = mode;
+      document.body.classList.toggle("pan-mode", mode === "pan");
+      document.body.classList.toggle("pencil-mode", mode === "pencil");
+      ["selectTool", "panTool", "scaleTool", "editTool", "newTool", "pencilTool"].forEach((id) => $(id).classList.remove("active"));
+      if (mode === "select") $("selectTool").classList.add("active");
+      if (mode === "scale") $("scaleTool").classList.add("active");
+      if (mode === "edit") $("editTool").classList.add("active");
+      if (mode === "new") $("newTool").classList.add("active");
+      if (mode === "pencil") $("pencilTool").classList.add("active");
+    }
+
+    function drawAreas() {
+      const layer = $("areasLayer");
+      layer.innerHTML = "";
+      state.rooms.forEach((room) => {
+        const polygon = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+        polygon.setAttribute("points", room.points.map((point) => `${point.x},${point.y}`).join(" "));
+        polygon.setAttribute("fill", "rgba(196,107,43,.09)");
+        polygon.setAttribute("stroke", "#b45f24");
+        polygon.classList.add("area");
+        if (room.id === state.selectedRoomId) polygon.classList.add("selected");
+        polygon.addEventListener("click", (event) => {
+          event.stopPropagation();
+          state.selectedRoomId = room.id;
+          state.editingShape = false;
+          setMode("select");
+          render();
+        });
+        layer.appendChild(polygon);
+      });
+    }
+
+    function drawPoints() {
+      const layer = $("pointsLayer");
+      layer.innerHTML = "";
+      const room = selectedRoom();
+      if (!room || !state.editingShape) return;
+      room.points.forEach((point, index) => {
+        const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        circle.setAttribute("cx", point.x);
+        circle.setAttribute("cy", point.y);
+        circle.setAttribute("r", index === state.selectedPoint ? ".9" : ".65");
+        circle.classList.add("point");
+        if (index === state.selectedPoint) circle.classList.add("selected");
+        circle.addEventListener("pointerdown", (event) => {
+          if (!state.editingShape || state.mode !== "edit") return;
+          state.drag = index;
+          state.selectedPoint = index;
+          circle.setPointerCapture(event.pointerId);
+          render();
+        });
+        circle.addEventListener("pointermove", (event) => {
+          if (state.drag !== index) return;
+          room.points[index] = svgPoint(event);
+          render();
+        });
+        circle.addEventListener("pointerup", () => {
+          state.drag = null;
+          $("statusChip").textContent = `Corner ${index + 1} moved. Save changes when finished.`;
+        });
+        layer.appendChild(circle);
+      });
+    }
+
+    function drawScale() {
+      const layer = $("scaleLayer");
+      if (state.scalePoints.length < 2) {
+        layer.innerHTML = state.scalePoints.map((point) => `<circle cx="${point.x}" cy="${point.y}" r=".7" fill="#c46b2b"></circle>`).join("");
+        return;
+      }
+      const [a, b] = state.scalePoints;
+      layer.innerHTML = `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#c46b2b" stroke-width=".45"></line>
+        <circle cx="${a.x}" cy="${a.y}" r=".7" fill="#c46b2b"></circle>
+        <circle cx="${b.x}" cy="${b.y}" r=".7" fill="#c46b2b"></circle>`;
+    }
+
+    function drawDraft() {
+      const layer = $("draftLayer");
+      if (!state.draft.length) {
+        layer.innerHTML = "";
+        return;
+      }
+      const points = state.draft.map((point) => `${point.x},${point.y}`).join(" ");
+      const shape = state.draftClosed ? "polygon" : "polyline";
+      layer.innerHTML = `<${shape} class="draft-line" points="${points}"></${shape}>` +
+        state.draft.map((point, index) => `<circle class="${index === 0 ? "draft-first" : ""}" cx="${point.x}" cy="${point.y}" r="${index === 0 ? ".9" : ".65"}" fill="rgba(196,107,43,.75)"></circle>`).join("");
+      const firstPoint = layer.querySelector(".draft-first");
+      if (firstPoint && state.draft.length >= 3 && !state.draftClosed) {
+        firstPoint.style.cursor = "pointer";
+        firstPoint.addEventListener("click", (event) => {
+          event.stopPropagation();
+          finishDraft();
+        });
+      }
+    }
+
+    function renderEditor() {
+      const room = selectedRoom();
+      $("editorCard").classList.toggle("hidden", !room);
+      if (!room) return;
+      const q = roomQuantities(room);
+      $("roomName").value = room.name;
+      $("measuredValue").textContent = `${q.measured.toFixed(2)} m2`;
+      $("finalValue").textContent = `${q.final.toFixed(2)} m2`;
+    }
+
+    function deleteSelectedRoom() {
+      const room = selectedRoom();
+      if (!room || !confirm(`Delete ${room.name} from this takeoff?`)) return;
+      state.rooms = state.rooms.filter((item) => item.id !== room.id);
+      state.selectedRoomId = "";
+      state.editingShape = false;
+      $("statusChip").textContent = `${room.name} deleted.`;
+      render();
+    }
+
+    function renderRooms() {
+      $("roomCount").textContent = state.rooms.length;
+      $("emptyTakeoff").classList.toggle("hidden", state.rooms.length > 0 || state.mode === "new");
+      $("roomsSection").classList.toggle("hidden", state.rooms.length === 0);
+      $("totalsSection").classList.toggle("hidden", state.rooms.length === 0);
+      $("roomList").innerHTML = state.rooms.map((room) => {
+        const q = roomQuantities(room);
+        return `<div class="room-item ${room.id === state.selectedRoomId ? "selected" : ""}" data-room="${room.id}">
+          <div class="room-main" role="button" tabindex="0" aria-label="Select room">
+            <span class="room-dot" aria-hidden="true"></span>
+            <strong class="room-name">${room.name}</strong>
+            <span class="room-final">${q.final.toFixed(2)} m2</span>
+            <span class="room-category">${room.product}</span>
+          </div>
+          <details class="room-more">
+            <summary aria-label="View room details">...</summary>
+            <div class="room-detail-panel">
+              <div class="row"><span>Measured area</span><strong>${q.measured.toFixed(2)} m2</strong></div>
+              <div class="row"><span>Waste percentage</span><strong>${room.waste}%</strong></div>
+              <div class="row"><span>Waste quantity</span><strong>${q.wasteArea.toFixed(2)} m2</strong></div>
+              <div class="row"><span>Final order quantity</span><strong>${q.final.toFixed(2)} m2</strong></div>
+              <div class="row"><span>Product name</span><strong>${room.customProduct || "Not specified"}</strong></div>
+              <div class="room-detail-actions">
+                <button data-action="edit-room">Edit room</button>
+                <button data-action="edit-shape">Edit shape</button>
+                <button data-action="delete-room" class="danger">Delete room</button>
+              </div>
+            </div>
+          </details>
+        </div>`;
+      }).join("");
+      $("roomList").querySelectorAll(".room-main").forEach((main) => {
+        const selectRoom = () => {
+          state.selectedRoomId = main.closest(".room-item").dataset.room;
+          state.selectedPoint = 0;
+          state.editingShape = false;
+          render();
+        };
+        main.addEventListener("click", selectRoom);
+        main.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            selectRoom();
+          }
+        });
+      });
+      $("roomList").querySelectorAll(".room-more").forEach((details) => {
+        details.addEventListener("toggle", () => {
+          if (!details.open) return;
+          $("roomList").querySelectorAll(".room-more").forEach((other) => {
+            if (other !== details) other.open = false;
+          });
+        });
+      });
+      $("roomList").querySelectorAll("[data-action]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const roomId = button.closest(".room-item").dataset.room;
+          state.selectedRoomId = roomId;
+          state.selectedPoint = 0;
+          if (button.dataset.action === "edit-room") {
+            render();
+            requestAnimationFrame(() => {
+              $("editorCard").scrollIntoView({ block: "nearest" });
+              $("roomName").focus();
+            });
+          }
+          if (button.dataset.action === "edit-shape") {
+            render();
+            requestAnimationFrame(() => $("editShape").click());
+          }
+          if (button.dataset.action === "delete-room") {
+            deleteSelectedRoom();
+          }
+        });
+      });
+    }
+
+    function renderTotals() {
+      const totals = {};
+      state.rooms.forEach((room) => {
+        const key = room.product;
+        const q = roomQuantities(room);
+        totals[key] ||= { measured: 0, wasteArea: 0, final: 0, count: 0 };
+        totals[key].measured += q.measured;
+        totals[key].wasteArea += q.wasteArea;
+        totals[key].final += q.final;
+        totals[key].count += 1;
+      });
+      $("totalList").innerHTML = Object.entries(totals).map(([name, total]) =>
+        `<div class="total-card">
+          <div class="row"><strong>${name}</strong><span>${total.count} room${total.count === 1 ? "" : "s"}</span></div>
+          <div class="row"><span>Measured quantity</span><strong>${total.measured.toFixed(2)} m2</strong></div>
+          <div class="row"><span>Added waste</span><strong>${total.wasteArea.toFixed(2)} m2</strong></div>
+          <div class="row"><span>Final order total</span><strong>${total.final.toFixed(2)} m2</strong></div>
+        </div>`).join("");
+    }
+
+    function renderProjects() {
+      state.projects = JSON.parse(localStorage.getItem("takeoffProjects") || "[]");
+      // Project data remains in local storage, while the live panel stays focused on takeoff work.
+    }
+
+    function renderZoom() {
+      const canvas = $("canvas");
+      const stage = $("canvasStage");
+      const plan = $("plan");
+      const factor = state.zoom / 100;
+      const baseWidth = Math.max(320, canvas.clientWidth - 36);
+      const baseHeight = Math.max(420, canvas.clientHeight - 28);
+      const renderedWidth = baseWidth * factor;
+      const renderedHeight = baseHeight * factor;
+      const stageWidth = Math.max(canvas.clientWidth, renderedWidth + 36);
+      const stageHeight = Math.max(canvas.clientHeight, renderedHeight + 28);
+      plan.style.width = `${baseWidth}px`;
+      plan.style.height = `${baseHeight}px`;
+      plan.style.left = `${Math.max(18, (stageWidth - renderedWidth) / 2)}px`;
+      plan.style.top = `${Math.max(14, (stageHeight - renderedHeight) / 2)}px`;
+      plan.style.transform = `scale(${factor})`;
+      stage.style.width = `${stageWidth}px`;
+      stage.style.height = `${stageHeight}px`;
+      $("zoomText").textContent = `${state.zoom}%`;
+    }
+
+    function setZoom(nextZoom) {
+      const canvas = $("canvas");
+      const centerX = (canvas.scrollLeft + canvas.clientWidth / 2) / Math.max(canvas.scrollWidth, 1);
+      const centerY = (canvas.scrollTop + canvas.clientHeight / 2) / Math.max(canvas.scrollHeight, 1);
+      state.zoom = Math.min(300, Math.max(25, nextZoom));
+      renderZoom();
+      requestAnimationFrame(() => {
+        canvas.scrollLeft = centerX * canvas.scrollWidth - canvas.clientWidth / 2;
+        canvas.scrollTop = centerY * canvas.scrollHeight - canvas.clientHeight / 2;
+      });
+    }
+
+    function render() {
+      drawAreas();
+      drawPoints();
+      drawScale();
+      drawDraft();
+      renderEditor();
+      renderRooms();
+      renderTotals();
+      renderProjects();
+      renderZoom();
+      $("pageText").textContent = `Page ${state.page} of ${state.pages}`;
+    }
+
+    function saveProject(name = "Smith Residence") {
+      const projects = JSON.parse(localStorage.getItem("takeoffProjects") || "[]");
+      const project = {
+        id: "smith-residence",
+        name,
+        updated: new Date().toLocaleString(),
+        rooms: state.rooms,
+        scalePoints: state.scalePoints,
+        mmPerUnit: state.mmPerUnit,
+        calibrationWidth: state.calibrationWidth,
+        calibrationHeight: state.calibrationHeight
+      };
+      const next = [project, ...projects.filter((item) => item.id !== project.id)];
+      localStorage.setItem("takeoffProjects", JSON.stringify(next));
+      $("projectStatus").textContent = "Saved just now";
+      renderProjects();
+    }
+
+    function resetAreas({ resetScale = false } = {}) {
+      state.rooms = [];
+      state.selectedRoomId = "";
+      state.selectedPoint = 0;
+      state.draft = [];
+      state.draftClosed = false;
+      state.cornerContinuous = false;
+      state.pencilDrawing = false;
+      state.editingShape = false;
+      state.savedSnapshot = null;
+      setMode("select");
+      $("newFields").classList.add("hidden");
+      $("newArea").textContent = "Start Corner Tool";
+      $("pencilToggle").textContent = "Start Pencil";
+      if (resetScale) {
+        state.scalePoints = [];
+        state.scaleLocked = false;
+        state.mmPerUnit = 1;
+        state.calibrationWidth = 0;
+        state.calibrationHeight = 0;
+        $("scaleStatus").textContent = "Scale not set";
+      }
+    }
+
+    function removeSavedCurrentProject() {
+      const projects = JSON.parse(localStorage.getItem("takeoffProjects") || "[]");
+      const remaining = projects.filter((project) => project.id !== "smith-residence");
+      localStorage.setItem("takeoffProjects", JSON.stringify(remaining));
+      state.projects = remaining;
+    }
+
+    function clearCurrentProject() {
+      resetAreas({ resetScale: true });
+      removeSavedCurrentProject();
+      if (state.planSource === "demo") {
+        $("samplePlan").classList.add("hidden");
+        state.planSource = "none";
+      }
+      $("projectStatus").textContent = "Current project cleared";
+      $("statusChip").textContent = state.planSource === "upload"
+        ? "Project cleared. The uploaded plan has been kept."
+        : "Project cleared. Upload a plan to begin.";
+      render();
+    }
+
+    function finishDraft() {
+      if (state.draft.length < 3) {
+        $("statusChip").textContent = "Add at least three corners before finishing the area.";
+        return;
+      }
+      state.draftClosed = true;
+      state.pencilDrawing = false;
+      if (state.mode === "pencil") setMode("select");
+      $("pencilToggle").textContent = "Start Pencil";
+      $("saveNewRoom").disabled = false;
+      $("statusChip").textContent = "Area closed. Enter the details and save it.";
+      render();
+    }
+
+    function loadProject(id = "smith-residence") {
+      const project = JSON.parse(localStorage.getItem("takeoffProjects") || "[]").find((item) => item.id === id);
+      if (!project) {
+        $("projectStatus").textContent = "No saved project found, using sample local data";
+        return;
+      }
+      state.rooms = JSON.parse(JSON.stringify(project.rooms));
+      state.scalePoints = project.scalePoints;
+      const hasCompatibleScale = project.calibrationWidth > 0 && project.calibrationHeight > 0;
+      state.mmPerUnit = hasCompatibleScale ? project.mmPerUnit : 1;
+      state.calibrationWidth = hasCompatibleScale ? project.calibrationWidth : 0;
+      state.calibrationHeight = hasCompatibleScale ? project.calibrationHeight : 0;
+      state.scaleLocked = hasCompatibleScale;
+      $("scaleStatus").textContent = hasCompatibleScale ? "Scale restored from saved project" : "Scale needs verification";
+      state.selectedRoomId = state.rooms[0]?.id;
+      state.editingShape = false;
+      $("projectStatus").textContent = `Reopened ${project.name}`;
+      render();
+    }
+
+    function applyScale() {
+      if (state.scalePoints.length < 2) {
+        $("statusChip").textContent = "Pick two scale points before applying the measurement.";
+        return false;
+      }
+      const knownMm = Number($("knownMm").value);
+      if (!knownMm || knownMm <= 0) {
+        $("statusChip").textContent = "Enter a valid known measurement in millimetres.";
+        return false;
+      }
+      const [a, b] = state.scalePoints;
+      const plan = $("plan");
+      state.calibrationWidth = plan.offsetWidth;
+      state.calibrationHeight = plan.offsetHeight;
+      const distance = Math.hypot(
+        (b.x - a.x) * state.calibrationWidth / 100,
+        (b.y - a.y) * state.calibrationHeight / 100
+      );
+      if (!distance) {
+        $("statusChip").textContent = "Scale points cannot be the same point.";
+        return false;
+      }
+      state.mmPerUnit = knownMm / distance;
+      state.scalePicking = false;
+      state.scaleLocked = true;
+      setMode("select");
+      $("scaleStatus").textContent = `Scale locked: A-B = ${knownMm.toLocaleString()} mm`;
+      $("statusChip").textContent = "Scale applied. Takeoff quantities are now active.";
+      return true;
+    }
+
+    $("hitArea").addEventListener("click", (event) => {
+      const point = svgPoint(event);
+      if (state.scalePicking) {
+        state.scalePoints.push(point);
+        if (state.scalePoints.length > 2) state.scalePoints = [state.scalePoints[1], state.scalePoints[2]];
+        if (state.scalePoints.length < 2) {
+          $("statusChip").textContent = "Pick the second scale point.";
+        } else {
+          applyScale();
+        }
+        render();
+        return;
+      }
+      if (state.mode === "new") {
+        if (state.draftClosed) return;
+        if (event.detail >= 2 && state.draft.length >= 3) {
+          finishDraft();
+          return;
+        }
+        if (state.draft.length >= 3 && Math.hypot(point.x - state.draft[0].x, point.y - state.draft[0].y) <= 2.2) {
+          finishDraft();
+          return;
+        }
+        state.draft.push(point);
+        $("statusChip").textContent = state.draft.length < 3 ? "Add at least three corners for the new area." : "Click the first point, double-click, or press Finish Area.";
+        render();
+      }
+    });
+
+    function togglePencil() {
+      if (state.mode === "pencil") {
+        state.pencilDrawing = false;
+        setMode("select");
+        $("pencilToggle").textContent = state.draft.length ? "Resume Pencil" : "Start Pencil";
+        $("statusChip").textContent = "Pencil paused. Resume tracing or press Finish Area to close the shape.";
+        return;
+      }
+
+      if (state.draftClosed || $("newFields").classList.contains("hidden")) {
+        state.draft = [];
+        state.draftClosed = false;
+        $("saveNewRoom").disabled = true;
+        $("newRoomName").value = "";
+        $("newCustomProduct").value = "";
+      }
+      state.editingShape = false;
+      state.pencilDrawing = false;
+      state.cornerContinuous = false;
+      $("newArea").textContent = "Start Corner Tool";
+      $("newFields").classList.remove("hidden");
+      setMode("pencil");
+      $("pencilToggle").textContent = "Stop Pencil";
+      $("statusChip").textContent = "Pencil active: hold and drag around the area boundary. Release to pause the stroke.";
+      render();
+    }
+
+    $("svg").addEventListener("pointerdown", (event) => {
+      if (state.mode !== "pencil" || event.button !== 0 || state.draftClosed) return;
+      event.preventDefault();
+      state.pencilDrawing = true;
+      const point = svgPoint(event);
+      const last = state.draft[state.draft.length - 1];
+      if (!last || Math.hypot(point.x - last.x, point.y - last.y) >= 0.65) state.draft.push(point);
+      $("svg").setPointerCapture(event.pointerId);
+      render();
+    });
+    $("svg").addEventListener("pointermove", (event) => {
+      if (state.mode !== "pencil" || !state.pencilDrawing || state.draftClosed) return;
+      const point = svgPoint(event);
+      const last = state.draft[state.draft.length - 1];
+      if (!last || Math.hypot(point.x - last.x, point.y - last.y) >= 0.65) {
+        state.draft.push(point);
+        $("statusChip").textContent = "Tracing area boundary. Release to pause or press Stop Pencil.";
+        render();
+      }
+    });
+    function endPencilStroke(event) {
+      if (!state.pencilDrawing) return;
+      state.pencilDrawing = false;
+      if ($("svg").hasPointerCapture(event.pointerId)) $("svg").releasePointerCapture(event.pointerId);
+      $("statusChip").textContent = state.draft.length >= 3
+        ? "Stroke paused. Continue tracing, Stop Pencil, or press Finish Area."
+        : "Continue drawing until the area has at least three points.";
+    }
+    $("svg").addEventListener("pointerup", endPencilStroke);
+    $("svg").addEventListener("pointercancel", endPencilStroke);
+
+    function toggleCornerTool() {
+      if (state.mode === "new" && state.cornerContinuous) {
+        state.cornerContinuous = false;
+        setMode("select");
+        $("newArea").textContent = "Start Corner Tool";
+        $("statusChip").textContent = state.draft.length
+          ? "Corner tool stopped. Start it again to resume this outline."
+          : "Corner tool stopped.";
+        return;
+      }
+
+      if ($("newFields").classList.contains("hidden")) {
+        state.draft = [];
+        state.draftClosed = false;
+        $("saveNewRoom").disabled = true;
+        $("newRoomName").value = "";
+        $("newCustomProduct").value = "";
+      }
+      state.cornerContinuous = true;
+      state.pencilDrawing = false;
+      state.editingShape = false;
+      $("pencilToggle").textContent = "Start Pencil";
+      $("newFields").classList.remove("hidden");
+      $("newArea").textContent = "Stop Corner Tool";
+      setMode("new");
+      $("statusChip").textContent = state.draftClosed
+        ? "This area is finished. Save it before drawing the next area."
+        : "Corner tool active: click each corner. Double-click or press Finish Area to close this area.";
+      render();
+    }
+
+    $("newArea").addEventListener("click", toggleCornerTool);
+    $("newTool").addEventListener("click", toggleCornerTool);
+    $("pencilTool").addEventListener("click", togglePencil);
+    $("pencilToggle").addEventListener("click", togglePencil);
+    $("saveNewRoom").addEventListener("click", () => {
+      if (!state.draftClosed) {
+        $("statusChip").textContent = "Finish the polygon before saving the area.";
+        return;
+      }
+      const product = $("newProduct").value;
+      const room = {
+        id: `room-${Date.now()}`,
+        name: $("newRoomName").value || "Unnamed room",
+        product,
+        customProduct: $("newCustomProduct").value.trim(),
+        waste: Number($("newWaste").value || 0),
+        points: state.draft
+      };
+      state.rooms.push(room);
+      state.selectedRoomId = room.id;
+      state.draft = [];
+      state.draftClosed = false;
+      state.pencilDrawing = false;
+      $("pencilToggle").textContent = "Start Pencil";
+      state.editingShape = false;
+      if (state.cornerContinuous) {
+        $("saveNewRoom").disabled = true;
+        $("newRoomName").value = "";
+        $("newCustomProduct").value = "";
+        $("newArea").textContent = "Stop Corner Tool";
+        setMode("new");
+        $("statusChip").textContent = `${room.name} saved. Corner tool is ready for the next area.`;
+      } else {
+        $("newFields").classList.add("hidden");
+        $("newArea").textContent = "Start Corner Tool";
+        setMode("select");
+        $("statusChip").textContent = `${room.name} saved to takeoff.`;
+      }
+      render();
+    });
+    $("finishArea").addEventListener("click", finishDraft);
+    $("roomName").addEventListener("change", () => { const room = selectedRoom(); if (room) { room.name = $("roomName").value; render(); } });
+    $("editShape").addEventListener("click", () => {
+      const room = selectedRoom();
+      if (!room) return;
+      state.savedSnapshot = JSON.stringify(room);
+      state.editingShape = true;
+      setMode("edit");
+      $("statusChip").textContent = "Edit Shape: drag the small corner handles, then Save Changes or Cancel.";
+      render();
+    });
+    $("saveChanges").addEventListener("click", () => {
+      const room = selectedRoom();
+      if (!room) return;
+      state.savedSnapshot = JSON.stringify(room);
+      state.editingShape = false;
+      setMode("select");
+      $("statusChip").textContent = "Room changes saved.";
+      render();
+    });
+    $("cancelChanges").addEventListener("click", () => {
+      if (state.savedSnapshot) {
+        const restored = JSON.parse(state.savedSnapshot);
+        const index = state.rooms.findIndex((room) => room.id === restored.id);
+        if (index >= 0) state.rooms[index] = restored;
+      }
+      state.editingShape = false;
+      setMode("select");
+      $("statusChip").textContent = "Room edits cancelled.";
+      render();
+    });
+    $("pickScale").addEventListener("click", () => { state.scalePicking = true; state.scalePoints = []; setMode("scale"); $("statusChip").textContent = "Pick the first scale point on the plan."; render(); });
+    $("lockScale").addEventListener("click", () => {
+      applyScale();
+      render();
+    });
+    $("knownMm").addEventListener("change", () => {
+      if (state.scalePoints.length === 2) {
+        applyScale();
+        render();
+      }
+    });
+    $("saveProject").addEventListener("click", () => saveProject());
+    $("newBlank").addEventListener("click", () => {
+      if (state.rooms.length && !confirm("Start a new blank takeoff? This removes all areas but keeps the uploaded plan.")) return;
+      clearCurrentProject();
+    });
+    $("clearAreas").addEventListener("click", () => {
+      const hasSavedProject = JSON.parse(localStorage.getItem("takeoffProjects") || "[]").some((project) => project.id === "smith-residence");
+      if (!state.rooms.length && !hasSavedProject && state.planSource !== "demo") {
+        $("statusChip").textContent = "This project is already clear.";
+        return;
+      }
+      if (!confirm("Clear the current project, including all areas, totals, scale and its saved copy?")) return;
+      clearCurrentProject();
+    });
+    $("loadDemo").addEventListener("click", () => {
+      if (state.rooms.length && !confirm("Load the demo project and replace the current areas?")) return;
+      state.rooms = [
+        { id: "demo-bedroom", name: "Demo Bedroom", product: "Carpet", customProduct: "Soft Loop", waste: 10, points: [{ x: 8, y: 10 }, { x: 41, y: 10 }, { x: 41, y: 40 }, { x: 8, y: 40 }] },
+        { id: "demo-living", name: "Demo Living", product: "Vinyl Plank", customProduct: "Coastal Oak", waste: 7, points: [{ x: 8, y: 40 }, { x: 88, y: 40 }, { x: 88, y: 84 }, { x: 8, y: 84 }] }
+      ];
+      state.selectedRoomId = "";
+      state.editingShape = false;
+      state.planSource = "demo";
+      $("samplePlan").classList.remove("hidden");
+      $("uploadedPreview").style.display = "none";
+      $("statusChip").textContent = "Demo project loaded. Demo areas are never loaded automatically.";
+      render();
+    });
+    $("fileInput").addEventListener("change", () => {
+      const file = $("fileInput").files[0];
+      if (!file) return;
+      resetAreas({ resetScale: true });
+      const url = URL.createObjectURL(file);
+      $("uploadedPreview").data = url;
+      $("uploadedPreview").type = file.type || "application/pdf";
+      $("uploadedPreview").style.display = "block";
+      $("samplePlan").classList.add("hidden");
+      state.planSource = "upload";
+      $("statusChip").textContent = `${file.name} opened with a blank takeoff. Set the scale, then draw an area.`;
+      $("projectStatus").textContent = "New plan, unsaved";
+      render();
+    });
+    $("prevPage").addEventListener("click", () => { state.page = Math.max(1, state.page - 1); render(); });
+    $("nextPage").addEventListener("click", () => { state.page = Math.min(state.pages, state.page + 1); render(); });
+    $("zoomOut").addEventListener("click", () => setZoom(state.zoom - 25));
+    $("zoomIn").addEventListener("click", () => setZoom(state.zoom + 25));
+    $("zoomFit").addEventListener("click", () => {
+      setZoom(100);
+      $("canvas").scrollTo({ left: 0, top: 0 });
+    });
+    $("canvas").addEventListener("wheel", (event) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      setZoom(state.zoom + (event.deltaY < 0 ? 25 : -25));
+    }, { passive: false });
+    $("canvas").addEventListener("pointerdown", (event) => {
+      if (state.mode !== "pan" && event.button !== 1) return;
+      event.preventDefault();
+      const canvas = $("canvas");
+      state.panDrag = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        scrollLeft: canvas.scrollLeft,
+        scrollTop: canvas.scrollTop
+      };
+      canvas.classList.add("panning");
+      canvas.setPointerCapture(event.pointerId);
+    });
+    $("canvas").addEventListener("pointermove", (event) => {
+      if (!state.panDrag || state.panDrag.pointerId !== event.pointerId) return;
+      const canvas = $("canvas");
+      canvas.scrollLeft = state.panDrag.scrollLeft - (event.clientX - state.panDrag.startX);
+      canvas.scrollTop = state.panDrag.scrollTop - (event.clientY - state.panDrag.startY);
+    });
+    function endPan(event) {
+      if (!state.panDrag || state.panDrag.pointerId !== event.pointerId) return;
+      const canvas = $("canvas");
+      state.panDrag = null;
+      canvas.classList.remove("panning");
+      if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+    }
+    $("canvas").addEventListener("pointerup", endPan);
+    $("canvas").addEventListener("pointercancel", endPan);
+    window.addEventListener("resize", renderZoom);
+    $("collapsePanel").addEventListener("click", () => document.body.classList.add("panel-collapsed"));
+    $("expandPanel").addEventListener("click", () => document.body.classList.remove("panel-collapsed"));
+    $("selectTool").addEventListener("click", () => setMode("select"));
+    $("panTool").addEventListener("click", () => {
+      setMode("pan");
+      $("statusChip").textContent = "Pan active: drag the plan to move around the zoomed page.";
+    });
+    $("scaleTool").addEventListener("click", () => $("pickScale").click());
+    $("editTool").addEventListener("click", () => $("editShape").click());
+
+    render();
+  </script>
+</body>
+</html>
